@@ -16,6 +16,7 @@
 .you-accounts button span { flex: 1; }
 .you-links a > svg:last-child { color: var(--muted); }
 .you-accounts small { display: block; color: var(--muted); }
+.you-accounts button .avatar { flex: none; }
 .you-accounts strong { color: var(--muted); font-size: 12px; }
 .you-tools { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 23px; }
 .you-tools a,
