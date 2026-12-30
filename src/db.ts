@@ -1,0 +1,17 @@
+import Dexie, { type Table } from 'dexie';
+import {deleteMedia} from './storage';
+import type {Account,Video,Comment,Subscription,Reaction,Playlist,Post,PostComment,Notice,History,MetricEvent,Asset,VideoBlob,AppSettings} from './types';
+export class YmemoDB extends Dexie {
+ accounts!:Table<Account,string>; videos!:Table<Video,string>; comments!:Table<Comment,string>; subscriptions!:Table<Subscription,string>; reactions!:Table<Reaction,string>; playlists!:Table<Playlist,string>; posts!:Table<Post,string>; postComments!:Table<PostComment,string>; notices!:Table<Notice,string>; history!:Table<History,string>; metricEvents!:Table<MetricEvent,string>; assets!:Table<Asset,string>; videoBlobs!:Table<VideoBlob,string>; settings!:Table<AppSettings,string>;
+ constructor(){ super('ymemo'); this.version(1).stores({accounts:'id,&handle',videos:'id,ownerId,publishedAt,visibility,kind,mediaKey',comments:'id,videoId,parentId,authorId',subscriptions:'id,subscriberId,channelId',reactions:'id,targetId,accountId',playlists:'id,ownerId',posts:'id,ownerId,createdAt,visibility',postComments:'id,postId,parentId',notices:'id,accountId,createdAt',history:'id,accountId,videoId,watchedAt',metricEvents:'id,videoId,at',assets:'id',videoBlobs:'id',settings:'id'}); this.version(2).stores({posts:'id,ownerId,createdAt,visibility',videos:'id,ownerId,publishedAt,visibility,kind,mediaKey'}); }
+}
+export const db = new YmemoDB();
+export const uid = () => crypto.randomUUID();
+export async function initialize(){
+ let settings=await db.settings.get('main');
+ if(!settings){ const id=uid(); await db.accounts.add({id,name:'あなたのチャンネル',handle:'@channel'+id.slice(0,6),description:'',subscriberCount:0,joinedAt:Date.now(),country:'日本',links:'',verified:false,monetized:false,rpm:300,cpm:500,adRate:0.6,shortsRate:0.1,membershipRevenue:0,superChatRevenue:0,otherRevenue:0,currency:'JPY'}); settings={id:'main',activeAccountId:id,theme:'dark',notifications:true,sidebarCollapsed:false,searchHistory:[]}; await db.settings.add(settings); }
+ if(!(await db.accounts.get(settings.activeAccountId))){ const first=await db.accounts.toCollection().first(); if(first) await db.settings.update('main',{activeAccountId:first.id}); }
+}
+export async function notify(accountId:string,text:string,href:string,type:string){const s=await db.settings.get('main');if(s?.notifications) await db.notices.add({id:uid(),accountId,text,href,type,createdAt:Date.now(),read:false});}
+export async function deleteVideo(id:string){ const video=await db.videos.get(id); if(!video)return; await deleteMedia(video.mediaKey); if(video.thumbKey) await db.assets.delete(video.thumbKey); if(video.subtitleKey) await db.assets.delete(video.subtitleKey); await db.transaction('rw',[db.videos,db.comments,db.reactions,db.history,db.metricEvents,db.playlists],async()=>{await db.videos.delete(id);await db.comments.where('videoId').equals(id).delete();await db.reactions.where('targetId').equals(id).delete();await db.history.where('videoId').equals(id).delete();await db.metricEvents.where('videoId').equals(id).delete();await db.playlists.toCollection().modify(p=>{p.videoIds=p.videoIds.filter(x=>x!==id);});});}
+export async function deletePost(id:string){const post=await db.posts.get(id);if(!post)return;await db.assets.bulkDelete(post.imageKeys);await db.transaction('rw',[db.posts,db.postComments,db.reactions],async()=>{await db.posts.delete(id);await db.postComments.where('postId').equals(id).delete();await db.reactions.where('targetId').equals(id).delete();});}
